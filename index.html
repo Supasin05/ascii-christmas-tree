@@ -1,0 +1,1094 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Rotating ASCII Christmas Tree</title>
+  <style>
+    :root {
+      --bg: #05070d;
+      --panel: rgba(12, 16, 26, 0.84);
+      --border: rgba(148, 163, 184, 0.18);
+      --text: #cbd5e1;
+      --muted: #8b95a7;
+      --accent: #facc15;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at 50% 42%, #0c1222 0%, #05070d 72%);
+      color: var(--text);
+      font-family: "JetBrains Mono", "Fira Code", "DejaVu Sans Mono", "Cascadia Mono", Consolas, monospace;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    canvas#ascii {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    canvas#ascii:active {
+      cursor: grabbing;
+    }
+
+    /* Minimal HUD matching the terminal version & reference Short */
+    .hud-timer {
+      position: absolute;
+      top: 14px;
+      right: 18px;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      color: #e07a80;
+      pointer-events: none;
+      text-shadow: 0 0 10px rgba(224, 122, 128, 0.35);
+    }
+
+    .hud-stats {
+      position: absolute;
+      left: 18px;
+      bottom: 14px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--muted);
+      pointer-events: none;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+    }
+
+    .hud-stats .title {
+      color: #b7c2d4;
+    }
+
+    /* Sleek floating controls */
+    .controls {
+      position: absolute;
+      right: 16px;
+      bottom: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      padding: 6px 8px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .btn {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+
+    .btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(250, 204, 21, 0.45);
+    }
+
+    .btn.active {
+      background: rgba(250, 204, 21, 0.16);
+      border-color: rgba(250, 204, 21, 0.65);
+      color: #fde68a;
+    }
+
+    .speed-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      padding: 0 4px;
+    }
+
+    .speed-wrap input[type="range"] {
+      width: 68px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    /* Optional Shorts-style split-screen code pane */
+    .code-pane {
+      display: none;
+      flex: 0 0 34vh;
+      background: #0a0d14;
+      border-top: 1px solid var(--border);
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .app.split .code-pane {
+      display: flex;
+    }
+
+    .code-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 14px;
+      font-size: 12px;
+      color: var(--muted);
+      background: #0e131e;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    }
+
+    .code-bar .dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+      margin-right: 6px;
+      box-shadow: 0 0 8px #22c55e;
+    }
+
+    .code-body {
+      flex: 1;
+      overflow: hidden;
+      padding: 10px 16px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: #cbd5e1;
+      white-space: pre;
+    }
+
+    .code-line {
+      display: flex;
+      gap: 14px;
+    }
+
+    .code-line.current {
+      background: rgba(220, 38, 38, 0.14);
+      border-radius: 3px;
+    }
+
+    .ln {
+      width: 32px;
+      text-align: right;
+      color: #475569;
+      flex-shrink: 0;
+    }
+
+    .cursor {
+      display: inline-block;
+      width: 7px;
+      height: 14px;
+      background: #ef4444;
+      vertical-align: -2px;
+      animation: blink 0.8s steps(1) infinite;
+    }
+
+    @keyframes blink {
+      50% { opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <div class="viewport" id="viewport">
+      <canvas id="ascii"></canvas>
+      <div class="hud-timer" id="hudTimer">t 00.00s</div>
+      <div class="hud-stats">
+        <div class="title" id="hudLabel">ASCII Christmas Tree · 2026</div>
+        <div id="hudMeta">rotation   0.00°    lights 0</div>
+        <div id="hudLetters">letters 0</div>
+      </div>
+      <div class="controls">
+        <button class="btn" id="btnPause" title="Space">Pause</button>
+        <button class="btn" id="btnReplay" title="r">Replay</button>
+        <button class="btn active" id="btnSnow" title="s">Snow</button>
+        <button class="btn" id="btnSplit" title="c">Split Code</button>
+        <label class="speed-wrap">
+          Speed
+          <input type="range" id="speedSlider" min="-60" max="60" value="24" />
+        </label>
+      </div>
+    </div>
+
+    <div class="code-pane">
+      <div class="code-bar">
+        <span><span class="dot"></span>tree.py — Python + NumPy 3D ASCII Renderer</span>
+        <span id="codeFps">running · 60 fps</span>
+      </div>
+      <div class="code-body" id="codeBody"></div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // --- Seeded PRNG (Mulberry32) for deterministic, lush tree generation ---
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return () => {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function randNormal(rng) {
+        let u = 0, v = 0;
+        while (u === 0) u = rng();
+        while (v === 0) v = rng();
+        return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+      }
+
+      const ASCII_RAMP = " .:-=+*#%@";
+      const RAMP_LEN = ASCII_RAMP.length;
+      const Y_BASE = -1.24;
+      const Y_TREE_BOTTOM = -0.96;
+      const Y_TREE_TOP = 1.24;
+      const TREE_MAX_RADIUS = 0.88;
+      const NUM_LIGHTS = 170;
+
+      function treeRadiusProfile(u) {
+        const cone = Math.pow(1.0 - u, 0.94);
+        const tier = 1.0 + 0.13 * Math.sin(u * Math.PI * 10.5) * (1.0 - 0.35 * u);
+        return Math.max(0.055, TREE_MAX_RADIUS * cone * tier);
+      }
+
+      function fibSphere(n) {
+        const pts = [];
+        const ga = Math.PI * (3.0 - Math.sqrt(5.0));
+        for (let i = 0; i < n; i++) {
+          const k = i + 0.5;
+          const y = 1.0 - (2.0 * k) / n;
+          const r = Math.sqrt(Math.max(0, 1.0 - y * y));
+          const th = ga * k;
+          pts.push([r * Math.cos(th), y, r * Math.sin(th)]);
+        }
+        return pts;
+      }
+
+      // --- Point Cloud Builder ---
+      class PointCloud {
+        constructor() {
+          this.px = []; this.py = []; this.pz = [];
+          this.nx = []; this.ny = []; this.nz = [];
+          this.cr = []; this.cg = []; this.cb = [];
+          this.t0 = [];
+          this.spec = [];
+          this.emis = [];
+          this.glyph = [];
+        }
+
+        add(x, y, z, nx, ny, nz, r, g, b, t0 = 0, spec = 0, emis = 0, glyph = 0) {
+          const len = Math.hypot(nx, ny, nz) || 1;
+          this.px.push(x); this.py.push(y); this.pz.push(z);
+          this.nx.push(nx / len); this.ny.push(ny / len); this.nz.push(nz / len);
+          this.cr.push(r); this.cg.push(g); this.cb.push(b);
+          this.t0.push(t0);
+          this.spec.push(spec);
+          this.emis.push(emis);
+          this.glyph.push(glyph);
+        }
+
+        compile() {
+          return {
+            count: this.px.length,
+            px: Float32Array.from(this.px),
+            py: Float32Array.from(this.py),
+            pz: Float32Array.from(this.pz),
+            nx: Float32Array.from(this.nx),
+            ny: Float32Array.from(this.ny),
+            nz: Float32Array.from(this.nz),
+            cr: Float32Array.from(this.cr),
+            cg: Float32Array.from(this.cg),
+            cb: Float32Array.from(this.cb),
+            t0: Float32Array.from(this.t0),
+            spec: Float32Array.from(this.spec),
+            emis: Float32Array.from(this.emis),
+            glyph: Uint8Array.from(this.glyph),
+          };
+        }
+      }
+
+      const giftSpecs = [
+        { angle: 20, dist: 0.96, size: [0.36, 0.27, 0.32], yaw: 14, box: [0.94, 0.14, 0.16], ribbon: [0.98, 0.96, 0.92], t0: 5.2 },
+        { angle: 85, dist: 1.02, size: [0.38, 0.30, 0.34], yaw: 68, box: [0.16, 0.38, 0.96], ribbon: [0.94, 0.96, 1.00], t0: 5.4 },
+        { angle: 148, dist: 0.94, size: [0.32, 0.24, 0.30], yaw: 132, box: [0.98, 0.72, 0.14], ribbon: [0.92, 0.14, 0.16], t0: 5.6 },
+        { angle: 210, dist: 1.00, size: [0.40, 0.28, 0.32], yaw: 196, box: [0.86, 0.10, 0.18], ribbon: [1.00, 0.86, 0.26], t0: 5.8 },
+        { angle: 272, dist: 0.96, size: [0.32, 0.25, 0.30], yaw: 254, box: [0.92, 0.94, 0.98], ribbon: [0.94, 0.16, 0.20], t0: 6.0 },
+        { angle: 326, dist: 1.02, size: [0.34, 0.25, 0.30], yaw: 308, box: [0.16, 0.68, 0.42], ribbon: [1.00, 0.82, 0.22], t0: 6.2 },
+      ];
+
+      function buildScene(seed = 2026) {
+        const rng = mulberry32(seed);
+        const cloud = new PointCloud();
+
+        // 1. Snowy Ground Disk with tree & gift ambient shadows
+        const numRings = 38;
+        for (let ri = 0; ri < numRings; ri++) {
+          const r = 0.08 + (1.87 * ri) / (numRings - 1);
+          const nAng = Math.max(14, Math.round(2 * Math.PI * r * 20));
+          for (let ai = 0; ai < nAng; ai++) {
+            const a = (2 * Math.PI * ai) / nAng + (rng() - 0.5) * 0.03;
+            const rr = r + (rng() - 0.5) * 0.028;
+            const x = rr * Math.cos(a);
+            const z = rr * Math.sin(a);
+            const mound = 0.045 * Math.exp(-Math.pow((rr - 0.55) / 0.42, 2));
+            const y = Y_BASE + mound;
+
+            const rad = Math.hypot(x, z);
+            const treeAo = 0.18 + 0.82 * Math.pow(Math.min(1, Math.max(0, (rad - 0.28) / 0.65)), 1.1);
+            const edgeFade = Math.max(0.08, 1.0 - Math.pow(Math.min(1, Math.max(0, (rad - 0.98) / 1.0)), 1.35));
+
+            let giftAo = 1.0;
+            for (const g of giftSpecs) {
+              const ga = (g.angle * Math.PI) / 180;
+              const d = Math.hypot(x - g.dist * Math.cos(ga), z - g.dist * Math.sin(ga));
+              giftAo *= 0.42 + 0.58 * Math.min(1, d / 0.36);
+            }
+            const shimmer = 0.92 + rng() * 0.13;
+            const shade = treeAo * edgeFade * giftAo * shimmer;
+            cloud.add(x, y, z, 0, 1, 0, Math.min(1, 0.86 * shade), Math.min(1, 0.90 * shade), Math.min(1, 0.96 * shade), 0, 0.02);
+          }
+        }
+
+        // 2. Tree Trunk
+        for (let hi = 0; hi < 22; hi++) {
+          const frac = hi / 21;
+          const h = Y_BASE + frac * (Y_TREE_BOTTOM + 0.22 - Y_BASE);
+          const rad = 0.16 - 0.04 * frac;
+          for (let ai = 0; ai < 36; ai++) {
+            const a = (2 * Math.PI * ai) / 36;
+            const bark = 0.72 + 0.28 * Math.sin(a * 14 + h * 4.5);
+            cloud.add(
+              rad * Math.cos(a), h, rad * Math.sin(a),
+              Math.cos(a), 0, Math.sin(a),
+              0.52 * bark, 0.32 * bark, 0.18 * bark,
+              0.45 + 0.70 * frac, 0.04
+            );
+          }
+        }
+
+        // 3. Layered Drooping Pine Foliage + Snow Dusting
+        const tips = [];
+        const numLayers = 23;
+        const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+        for (let li = 0; li < numLayers; li++) {
+          const u = li / (numLayers - 1);
+          const y = Y_TREE_BOTTOM + u * (Y_TREE_TOP - Y_TREE_BOTTOM);
+          const R = treeRadiusProfile(u);
+          const nBranches = Math.max(5, Math.round(5 + 9 * Math.pow(1 - u, 0.85)));
+          const baseA = li * goldenAngle;
+
+          for (let b = 0; b < nBranches; b++) {
+            const a = baseA + (2 * Math.PI * b) / nBranches + (rng() - 0.5) * 0.36;
+            const L = R * (0.84 + rng() * 0.22);
+            const nPts = Math.floor(28 + 85 * L);
+            const dx = Math.cos(a), dz = Math.sin(a);
+            const sx = -dz, sz = dx;
+
+            for (let k = 0; k < nPts; k++) {
+              const s = Math.pow(rng(), 0.64);
+              const spread = (0.032 + 0.108 * s) * randNormal(rng);
+              const yy = y + 0.08 * s * L - 0.21 * (s * L) * (s * L) + 0.034 * randNormal(rng);
+              const px = dx * s * L + sx * spread;
+              const pz = dz * s * L + sz * spread;
+
+              const nx = dx * 0.72 + randNormal(rng) * 0.25;
+              const ny = 0.58 + randNormal(rng) * 0.25;
+              const nz = dz * 0.72 + randNormal(rng) * 0.25;
+
+              const t0 = 1.10 + 4.35 * u + 0.42 * s;
+              const isSnow = s > 0.46 && rng() < 0.14 * s && ny > 0.24;
+              if (isSnow) {
+                cloud.add(px, yy, pz, 0, 1, 0, 0.94, 0.97, 1.0, t0 + 0.12, 0.12);
+              } else {
+                const ao = 0.36 + 0.64 * Math.pow(s, 1.15);
+                const tone = ao * (0.82 + rng() * 0.36);
+                const mix = s * 0.7 + 0.3;
+                const r = Math.min(1, (0.08 + 0.16 * mix) * tone);
+                const g = Math.min(1, (0.38 + 0.48 * mix) * tone);
+                const bl = Math.min(1, (0.15 + 0.18 * mix) * tone);
+                cloud.add(px, yy, pz, nx, ny, nz, r, g, bl, t0, 0.06);
+              }
+            }
+
+            if (u > 0.06 && u < 0.92) {
+              tips.push({
+                x: dx * L * 0.96,
+                y: y + 0.08 * L - 0.21 * L * L,
+                z: dz * L * 0.96,
+                t0: 1.10 + 4.35 * u + 0.45,
+              });
+            }
+          }
+        }
+
+        // Crown fill under star
+        for (let k = 0; k < 240; k++) {
+          const u = 0.90 + rng() * 0.10;
+          const rr = rng() * 0.13 * (1.08 - u) * 4.0;
+          const a = rng() * Math.PI * 2;
+          const tone = 0.8 + rng() * 0.35;
+          cloud.add(
+            rr * Math.cos(a), Y_TREE_BOTTOM + u * (Y_TREE_TOP - Y_TREE_BOTTOM), rr * Math.sin(a),
+            Math.cos(a), 0.7, Math.sin(a),
+            Math.min(1, 0.16 * tone), Math.min(1, 0.58 * tone), Math.min(1, 0.24 * tone),
+            5.45 + (u - 0.90) * 3.0, 0.06
+          );
+        }
+
+        // 4. Glossy Fibonacci-Sphere Ornaments
+        const ornPalette = [
+          [1.00, 0.14, 0.16],
+          [1.00, 0.14, 0.16],
+          [1.00, 0.80, 0.18],
+          [0.22, 0.56, 1.00],
+          [0.94, 0.96, 1.00],
+          [0.98, 0.26, 0.56],
+        ];
+        const unitSphere = fibSphere(56);
+        // Fisher-Yates shuffle tips
+        for (let i = tips.length - 1; i > 0; i--) {
+          const j = Math.floor(rng() * (i + 1));
+          [tips[i], tips[j]] = [tips[j], tips[i]];
+        }
+        const placed = [];
+        for (const tip of tips) {
+          let tooClose = false;
+          for (const q of placed) {
+            if (Math.hypot(tip.x - q.x, tip.y - q.y, tip.z - q.z) < 0.26) {
+              tooClose = true;
+              break;
+            }
+          }
+          if (tooClose) continue;
+          placed.push(tip);
+          const rOrn = 0.078 + rng() * 0.027;
+          const col = ornPalette[placed.length % ornPalette.length];
+          for (const v of unitSphere) {
+            cloud.add(
+              tip.x + v[0] * rOrn, tip.y - rOrn * 0.35 + v[1] * rOrn, tip.z + v[2] * rOrn,
+              v[0], v[1], v[2],
+              col[0], col[1], col[2],
+              tip.t0 + 0.32, 0.95, 0.18
+            );
+          }
+          if (placed.length >= 40) break;
+        }
+
+        // 5. Wrapped 3D Gift Boxes with Ribbons & Bows
+        for (const g of giftSpecs) {
+          const ang = (g.angle * Math.PI) / 180;
+          const cx = g.dist * Math.cos(ang);
+          const cz = g.dist * Math.sin(ang);
+          const [w, h, d] = g.size;
+          const yaw = (g.yaw * Math.PI) / 180;
+          const cy = Math.cos(yaw), sy = Math.sin(yaw);
+          const ribHalf = 0.042;
+
+          const addBoxPt = (lx, ly, lz, lnx, lny, lnz, isRib) => {
+            const wx = lx * cy + lz * sy + cx;
+            const wz = -lx * sy + lz * cy + cz;
+            const wnx = lnx * cy + lnz * sy;
+            const wnz = -lnx * sy + lnz * cy;
+            const c = isRib ? g.ribbon : g.box;
+            cloud.add(wx, Y_BASE + ly, wz, wnx, lny, wnz, c[0], c[1], c[2], g.t0, isRib ? 0.45 : 0.14, isRib ? 0.22 : 0.14);
+          };
+
+          const nx = 11, ny = 9, nz = 11;
+          for (let i = 0; i < nx; i++) {
+            const lx = -w / 2 + (w * i) / (nx - 1);
+            for (let j = 0; j < nz; j++) {
+              const lz = -d / 2 + (d * j) / (nz - 1);
+              addBoxPt(lx, h, lz, 0, 1, 0, Math.abs(lx) < ribHalf || Math.abs(lz) < ribHalf);
+            }
+            for (let j = 0; j < ny; j++) {
+              const ly = (h * j) / (ny - 1);
+              addBoxPt(lx, ly, d / 2, 0, 0, 1, Math.abs(lx) < ribHalf);
+              addBoxPt(lx, ly, -d / 2, 0, 0, -1, Math.abs(lx) < ribHalf);
+            }
+          }
+          for (let i = 0; i < nz; i++) {
+            const lz = -d / 2 + (d * i) / (nz - 1);
+            for (let j = 0; j < ny; j++) {
+              const ly = (h * j) / (ny - 1);
+              addBoxPt(w / 2, ly, lz, 1, 0, 0, Math.abs(lz) < ribHalf);
+              addBoxPt(-w / 2, ly, lz, -1, 0, 0, Math.abs(lz) < ribHalf);
+            }
+          }
+          for (let k = 0; k < 20; k++) {
+            const tb = (2 * Math.PI * k) / 20;
+            addBoxPt(0.072 * Math.sin(tb), h + 0.036 + 0.028 * Math.abs(Math.sin(tb)), 0.036 * Math.sin(2 * tb), 0, 1, 0, true);
+          }
+        }
+
+        // 6. Glowing 3D Golden Star Topper + Crisp Radiating Light Rays
+        const syCenter = Y_TREE_TOP + 0.13;
+        const outerR = 0.145, innerR = 0.062, depthZ = 0.042;
+        const verts = [];
+        for (let k = 0; k < 10; k++) {
+          const ang = Math.PI / 2 + (k * Math.PI) / 5;
+          const r = k % 2 === 0 ? outerR : innerR;
+          verts.push([r * Math.cos(ang), r * Math.sin(ang), 0]);
+        }
+        const steps = 5;
+        for (let k = 0; k < 10; k++) {
+          const v1 = verts[k], v2 = verts[(k + 1) % 10];
+          for (const az of [depthZ, -depthZ]) {
+            for (let i = 0; i <= steps; i++) {
+              for (let j = 0; j <= steps - i; j++) {
+                const w0 = i / steps, w1 = j / steps, w2 = 1 - w0 - w1;
+                const px = w1 * v1[0] + w2 * v2[0];
+                const py = w1 * v1[1] + w2 * v2[1];
+                const pz = w0 * az;
+                const cr = 1.0, cg = 0.78 + 0.20 * w0, cb = 0.18 + 0.60 * w0;
+                cloud.add(px, syCenter + py, pz, px, py, pz, cr, cg, cb, 6.10, 0.3, 1.0);
+                cloud.add(pz, syCenter + py, -px, pz, py, -px, cr, cg, cb, 6.10, 0.3, 1.0);
+              }
+            }
+          }
+        }
+
+        const raySpecs = [
+          [[0, 1, 0], 0.56, "|"],
+          [[0.48, 0.88, 0], 0.42, "/"],
+          [[-0.48, 0.88, 0], 0.42, "\\"],
+          [[0, 0.88, 0.48], 0.42, "/"],
+          [[0, 0.88, -0.48], 0.42, "\\"],
+          [[0.92, 0.22, 0], 0.30, "-"],
+          [[-0.92, 0.22, 0], 0.30, "-"],
+          [[0, 0.22, 0.92], 0.30, "-"],
+          [[0, 0.22, -0.92], 0.30, "-"],
+        ];
+        for (const [dir, len, ch] of raySpecs) {
+          const dn = Math.hypot(dir[0], dir[1], dir[2]);
+          const dx = dir[0] / dn, dy = dir[1] / dn, dz = dir[2] / dn;
+          for (let i = 0; i < 14; i++) {
+            const frac = i / 13;
+            const dist = 0.12 + (len - 0.12) * frac;
+            const fade = Math.pow(1 - frac, 1.15);
+            const gCode = (frac > 0.78 ? "." : ch).charCodeAt(0);
+            cloud.add(
+              dx * dist, syCenter + dy * dist, dz * dist,
+              0, 1, 0,
+              1.0 * (0.4 + 0.6 * fade), 0.90 * (0.4 + 0.6 * fade), 0.44 * (0.4 + 0.6 * fade),
+              6.30 + 0.28 * frac, 0, 0.45 + 0.55 * fade, gCode
+            );
+          }
+        }
+
+        // 7. 170 Twinkling Fairy Lights
+        const lightPalette = [
+          [1.00, 0.92, 0.56],
+          [1.00, 0.84, 0.40],
+          [1.00, 0.72, 0.26],
+          [1.00, 0.96, 0.80],
+          [1.00, 0.30, 0.26],
+          [0.48, 0.88, 1.00],
+        ];
+        const lightWeights = [0.36, 0.60, 0.74, 0.86, 0.94, 1.00];
+        const lights = [];
+        const nSpiral = Math.floor(NUM_LIGHTS * 0.78);
+        for (let i = 0; i < NUM_LIGHTS; i++) {
+          let x, y, z, u;
+          if (i < nSpiral) {
+            u = 0.03 + (0.92 * i) / (nSpiral - 1);
+            const strand = i % 2;
+            const theta = u * 6.2 * 2 * Math.PI + strand * Math.PI + (rng() - 0.5) * 0.28;
+            const rad = treeRadiusProfile(u) * (0.95 + rng() * 0.12);
+            x = rad * Math.cos(theta);
+            z = rad * Math.sin(theta);
+            y = Y_TREE_BOTTOM + u * (Y_TREE_TOP - Y_TREE_BOTTOM) + (rng() - 0.5) * 0.06;
+          } else {
+            u = 0.06 + rng() * 0.86;
+            const a = rng() * 2 * Math.PI;
+            const rad = treeRadiusProfile(u) * (0.88 + rng() * 0.18);
+            x = rad * Math.cos(a);
+            z = rad * Math.sin(a);
+            y = Y_TREE_BOTTOM + u * (Y_TREE_TOP - Y_TREE_BOTTOM);
+          }
+          const rv = rng();
+          let ci = 0;
+          while (ci < lightWeights.length - 1 && rv > lightWeights[ci]) ci++;
+          lights.push({
+            x, y, z,
+            col: lightPalette[ci],
+            t0: 1.50 + 4.35 * u,
+            phase: rng() * Math.PI * 2,
+            freq: 2.2 + rng() * 3.6,
+          });
+        }
+
+        // 8. 300 3D Falling Snowflakes
+        const snowGlyphs = [46, 46, 46, 42, 43]; // '.', '.', '.', '*', '+'
+        const snow = [];
+        for (let i = 0; i < 300; i++) {
+          snow.push({
+            x0: (rng() - 0.5) * 5.5,
+            y0: Y_BASE + 0.02 + rng() * (2.15 - (Y_BASE + 0.02)),
+            z0: (rng() - 0.5) * 5.5,
+            speed: 0.22 + rng() * 0.30,
+            swayAmp: 0.05 + rng() * 0.11,
+            swayFreq: 0.7 + rng() * 1.1,
+            phase: rng() * Math.PI * 2,
+            bright: 0.55 + rng() * 0.45,
+            glyph: snowGlyphs[Math.floor(rng() * snowGlyphs.length)],
+          });
+        }
+
+        return { staticCloud: cloud.compile(), lights, snow };
+      }
+
+      // --- Canvas ASCII Renderer ---
+      const scene = buildScene(2026);
+      const canvas = document.getElementById("ascii");
+      const ctx = canvas.getContext("2d", { alpha: false });
+      const viewport = document.getElementById("viewport");
+      const appEl = document.getElementById("app");
+      const hudTimer = document.getElementById("hudTimer");
+      const hudMeta = document.getElementById("hudMeta");
+      const hudLetters = document.getElementById("hudLetters");
+      const codeBody = document.getElementById("codeBody");
+      const codeFps = document.getElementById("codeFps");
+
+      // Lighting unit vectors
+      const lKeyLen = Math.hypot(0.55, 0.74, -0.64);
+      const lKey = [0.55 / lKeyLen, 0.74 / lKeyLen, -0.64 / lKeyLen];
+      const lFillLen = Math.hypot(-0.62, 0.40, -0.35);
+      const lFill = [-0.62 / lFillLen, 0.40 / lFillLen, -0.35 / lFillLen];
+      const hLen = Math.hypot(lKey[0], lKey[1], lKey[2] - 1);
+      const halfVec = [lKey[0] / hLen, lKey[1] / hLen, (lKey[2] - 1) / hLen];
+
+      // Interactive State
+      let paused = false;
+      let showSnow = true;
+      let speedDeg = 24;
+      let elapsed = 0;
+      let angleDeg = 0;
+      let camPitchDeg = 7.5;
+      let dragging = false;
+      let lastX = 0, lastY = 0;
+
+      // Grid buffers (reallocated on resize)
+      let cols = 140, rows = 50;
+      let cellW = 8, cellH = 15, fontSize = 13;
+      let dpr = 1;
+      let zBuf, lumBuf, rBuf, gBuf, bBuf, glBuf;
+
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = viewport.clientWidth;
+        const h = viewport.clientHeight;
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        // Adaptive crisp monospace cell size
+        fontSize = Math.max(10, Math.min(14, Math.floor(h / 46)));
+        cellW = Math.max(6, Math.round(fontSize * 0.62));
+        cellH = Math.max(11, Math.round(fontSize * 1.15));
+        cols = Math.max(48, Math.floor(w / cellW));
+        rows = Math.max(24, Math.floor(h / cellH));
+
+        const total = cols * rows;
+        zBuf = new Float32Array(total);
+        lumBuf = new Float32Array(total);
+        rBuf = new Float32Array(total);
+        gBuf = new Float32Array(total);
+        bBuf = new Float32Array(total);
+        glBuf = new Uint8Array(total);
+      }
+
+      window.addEventListener("resize", resize);
+      resize();
+
+      // Mouse drag to orbit + pitch
+      canvas.addEventListener("pointerdown", (e) => {
+        dragging = true;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        canvas.setPointerCapture(e.pointerId);
+      });
+      canvas.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        angleDeg += dx * 0.45;
+        camPitchDeg = Math.max(-10, Math.min(32, camPitchDeg + dy * 0.2));
+      });
+      canvas.addEventListener("pointerup", () => { dragging = false; });
+
+      // Buttons & Keyboard
+      const btnPause = document.getElementById("btnPause");
+      const btnReplay = document.getElementById("btnReplay");
+      const btnSnow = document.getElementById("btnSnow");
+      const btnSplit = document.getElementById("btnSplit");
+      const speedSlider = document.getElementById("speedSlider");
+
+      function togglePause() {
+        paused = !paused;
+        btnPause.textContent = paused ? "Resume" : "Pause";
+        btnPause.classList.toggle("active", paused);
+      }
+      function replayIntro() {
+        elapsed = 0;
+        angleDeg = 0;
+        codeCharIdx = 0;
+      }
+      function toggleSnow() {
+        showSnow = !showSnow;
+        btnSnow.classList.toggle("active", showSnow);
+      }
+      function toggleSplit() {
+        appEl.classList.toggle("split");
+        btnSplit.classList.toggle("active", appEl.classList.contains("split"));
+        setTimeout(resize, 20);
+      }
+
+      btnPause.onclick = togglePause;
+      btnReplay.onclick = replayIntro;
+      btnSnow.onclick = toggleSnow;
+      btnSplit.onclick = toggleSplit;
+      speedSlider.oninput = () => { speedDeg = Number(speedSlider.value); };
+
+      window.addEventListener("keydown", (e) => {
+        if (e.code === "Space") { e.preventDefault(); togglePause(); }
+        else if (e.key === "r" || e.key === "R") replayIntro();
+        else if (e.key === "s" || e.key === "S") toggleSnow();
+        else if (e.key === "c" || e.key === "C") toggleSplit();
+        else if (e.key === "+" || e.key === "=") {
+          speedDeg = Math.min(60, speedDeg + 8);
+          speedSlider.value = String(speedDeg);
+        } else if (e.key === "-" || e.key === "_") {
+          speedDeg = Math.max(-60, speedDeg - 8);
+          speedSlider.value = String(speedDeg);
+        }
+      });
+
+      // Live typing code snippet for Split-Screen Shorts Mode
+      const showcaseCode = [
+        "def fib_sphere(n):",
+        "    i = np.arange(n, dtype=np.float32) + 0.5",
+        "    y = 1.0 - 2.0 * i / n",
+        "    r = np.sqrt(np.maximum(0.0, 1.0 - y * y))",
+        "    th = np.pi * (3.0 - math.sqrt(5.0)) * i",
+        "    return np.stack([r * np.cos(th), y, r * np.sin(th)], axis=1)",
+        "",
+        "# --- layered drooping pine branches & snow dusting ---",
+        "for layer_idx in range(num_layers):",
+        "    u = layer_idx / (num_layers - 1)",
+        "    y = Y_TREE_BOTTOM + u * (Y_TREE_TOP - Y_TREE_BOTTOM)",
+        "    R = tree_radius_profile(u)",
+        "    for b in range(n_branches):",
+        "        L = R * rng.uniform(0.84, 1.06)",
+        "        s = rng.random(n) ** 0.64",
+        "        d = np.array([math.cos(a), 0.0, math.sin(a)])",
+        "        side = np.array([-math.sin(a), 0.0, math.cos(a)])",
+        "        spread = (0.032 + 0.108 * s) * rng.normal(0, 1, n)",
+        "        yy = y + 0.08 * s * L - 0.21 * (s * L) ** 2",
+        "        ao = 0.36 + 0.64 * (s ** 1.15)",
+        "        t0 = 1.10 + 4.35 * u + 0.42 * s",
+        "        snow = (s > 0.46) & (rng.random(n) < 0.14 * s) & (nrm[:, 1] > 0.24)",
+        "        cloud.add(p[~snow], nrm[~snow], col[~snow], t0=t0[~snow])",
+        "        cloud.add(p[snow], [0, 1, 0], [0.94, 0.97, 1.00], t0=t0[snow])",
+        "",
+        "# --- 170 twinkling fairy lights & golden star rays ---",
+        "pulse = 0.48 + 0.52 * (0.5 + 0.5 * np.sin(t * freq + phase))",
+        "density = np.clip((0.48 * perc_lum + 0.52 * max_ch) ** 0.80, 0, 1)",
+      ].join("\n");
+      let codeCharIdx = 0;
+
+      function updateCodePane(dt) {
+        if (!appEl.classList.contains("split")) return;
+        codeCharIdx = Math.min(showcaseCode.length, codeCharIdx + dt * 65);
+        const visible = showcaseCode.slice(0, Math.floor(codeCharIdx));
+        const lines = visible.split("\n");
+        const maxLines = 11;
+        const start = Math.max(0, lines.length - maxLines);
+        let html = "";
+        for (let i = start; i < lines.length; i++) {
+          const isLast = i === lines.length - 1;
+          const esc = lines[i].replace(/&/g, "&amp;").replace(/</g, "&lt;");
+          html += `<div class="code-line${isLast ? " current" : ""}"><span class="ln">${100 + i}</span><span>${esc}${isLast ? '<span class="cursor"></span>' : ""}</span></div>`;
+        }
+        codeBody.innerHTML = html;
+      }
+
+      // --- Main 60 FPS Render Loop ---
+      let lastTime = performance.now();
+      let fpsSmooth = 60;
+
+      function render(now) {
+        const dt = Math.min(0.08, (now - lastTime) / 1000);
+        lastTime = now;
+        if (dt > 0) fpsSmooth = fpsSmooth * 0.92 + (1 / dt) * 0.08;
+
+        elapsed += dt;
+        if (!paused && !dragging) angleDeg += speedDeg * dt;
+
+        const total = cols * rows;
+        zBuf.fill(1e9);
+        lumBuf.fill(0);
+        rBuf.fill(0);
+        gBuf.fill(0);
+        bBuf.fill(0);
+        glBuf.fill(0);
+
+        const angRad = (angleDeg * Math.PI) / 180;
+        const cosA = Math.cos(angRad), sinA = Math.sin(angRad);
+        const pitchRad = (camPitchDeg * Math.PI) / 180;
+        const cosP = Math.cos(pitchRad), sinP = Math.sin(pitchRad);
+
+        const camDist = 4.65;
+        const centerY = -0.02;
+        const aspectY = cellH / cellW;
+        const scale = Math.min((rows - 3) * 1.18, ((cols - 2) / aspectY) * 1.10);
+        const cx = cols * 0.5;
+        const cy = rows * 0.51;
+
+        const st = scene.staticCloud;
+        const starPulse = 1.0 + 0.14 * Math.sin(elapsed * 4.5);
+
+        // 1. Static scene points (direct Z-buffer test — O(N), zero sort!)
+        const starGlowIndices = [];
+        for (let i = 0; i < st.count; i++) {
+          const pt0 = st.t0[i];
+          if (elapsed < pt0) continue;
+
+          const x0 = st.px[i], y0 = st.py[i] - centerY, z0 = st.pz[i];
+          const rx = x0 * cosA + z0 * sinA;
+          const rz = -x0 * sinA + z0 * cosA;
+          const pyCam = y0 * cosP + rz * sinP;
+          const pzCam = -y0 * sinP + rz * cosP + camDist;
+          if (pzCam <= 0.45) continue;
+
+          const invZ = 1.0 / pzCam;
+          const sx = Math.round(cx + rx * invZ * scale * aspectY);
+          const sy = Math.round(cy - pyCam * invZ * scale);
+          if (sx < 0 || sx >= cols || sy < 0 || sy >= rows) continue;
+
+          const cell = sy * cols + sx;
+          if (pzCam >= zBuf[cell]) continue;
+
+          // Lighting
+          const nx0 = st.nx[i], ny = st.ny[i], nz0 = st.nz[i];
+          const nx = nx0 * cosA + nz0 * sinA;
+          const nz = -nx0 * sinA + nz0 * cosA;
+          const ndotlKey = Math.max(0, nx * lKey[0] + ny * lKey[1] + nz * lKey[2]);
+          const ndotlFill = Math.max(0, nx * lFill[0] + ny * lFill[1] + nz * lFill[2]);
+          const lit = 0.28 + 0.74 * ndotlKey + 0.24 * ndotlFill;
+
+          let specTerm = 0;
+          const sp = st.spec[i];
+          if (sp > 0.12) {
+            const ndoth = Math.max(0, nx * halfVec[0] + ny * halfVec[1] + nz * halfVec[2]);
+            const p2 = ndoth * ndoth;
+            const p4 = p2 * p2;
+            const p8 = p4 * p4;
+            specTerm = sp * p8 * p8;
+          }
+
+          const em = st.emis[i];
+          const mul = lit * (1 - em) + em * starPulse;
+          const fade = Math.min(1, (elapsed - pt0) / 0.26);
+          const rr = Math.min(1, (st.cr[i] * mul + specTerm) * fade);
+          const gg = Math.min(1, (st.cg[i] * mul + specTerm * 0.98) * fade);
+          const bb = Math.min(1, (st.cb[i] * mul + specTerm * 0.92) * fade);
+
+          const percLum = 0.299 * rr + 0.587 * gg + 0.114 * bb;
+          const maxCh = Math.max(rr, gg, bb);
+          const density = Math.min(1, Math.pow(0.48 * percLum + 0.52 * maxCh, 0.80) * (0.92 + 0.25 * em));
+
+          zBuf[cell] = pzCam;
+          lumBuf[cell] = density;
+          rBuf[cell] = rr;
+          gBuf[cell] = gg;
+          bBuf[cell] = bb;
+          const gl = st.glyph[i];
+          glBuf[cell] = gl;
+
+          if (em > 0.85 && gl === 0) starGlowIndices.push([sx, sy, rr, gg, bb]);
+        }
+
+        // Soft golden halo around star core
+        for (const [ex, ey, er, eg, eb] of starGlowIndices) {
+          const halo = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+          for (const [dx, dy] of halo) {
+            const nx = ex + dx, ny = ey + dy;
+            if (nx < 0 || nx >= cols || ny < 0 || ny >= rows) continue;
+            const c = ny * cols + nx;
+            rBuf[c] = Math.min(1, rBuf[c] + er * 0.24);
+            gBuf[c] = Math.min(1, gBuf[c] + eg * 0.24);
+            bBuf[c] = Math.min(1, bBuf[c] + eb * 0.24);
+            if (lumBuf[c] < 0.28) lumBuf[c] = 0.28;
+          }
+        }
+
+        // 2. 170 Twinkling Fairy Lights + Bloom
+        let activeLights = 0;
+        for (const l of scene.lights) {
+          if (elapsed < l.t0) continue;
+          activeLights++;
+          const fadeIn = Math.min(1, (elapsed - l.t0) / 0.35);
+          const pulse = 0.48 + 0.52 * (0.5 + 0.5 * Math.sin(elapsed * l.freq + l.phase));
+          const inten = fadeIn * (0.60 + 0.65 * pulse);
+
+          const rx = l.x * cosA + l.z * sinA;
+          const ry = l.y - centerY;
+          const rz = -l.x * sinA + l.z * cosA;
+          const pyCam = ry * cosP + rz * sinP;
+          const pzCam = -ry * sinP + rz * cosP + camDist;
+          if (pzCam <= 0.45) continue;
+
+          const invZ = 1.0 / pzCam;
+          const sx = Math.round(cx + rx * invZ * scale * aspectY);
+          const sy = Math.round(cy - pyCam * invZ * scale);
+          if (sx < 0 || sx >= cols || sy < 0 || sy >= rows) continue;
+
+          const cell = sy * cols + sx;
+          if (pzCam - 0.08 > zBuf[cell]) continue;
+
+          const rr = Math.min(1, l.col[0] * inten * 1.18);
+          const gg = Math.min(1, l.col[1] * inten * 1.18);
+          const bb = Math.min(1, l.col[2] * inten * 1.18);
+          zBuf[cell] = Math.min(zBuf[cell], pzCam);
+          rBuf[cell] = rr; gBuf[cell] = gg; bBuf[cell] = bb;
+          lumBuf[cell] = Math.min(1, 0.70 + 0.30 * inten);
+          glBuf[cell] = inten > 0.92 ? 42 : 111; // '*' or 'o'
+
+          const dirs = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+          for (const [dx, dy] of dirs) {
+            const nx = sx + dx, ny = sy + dy;
+            if (nx < 0 || nx >= cols || ny < 0 || ny >= rows) continue;
+            const nc = ny * cols + nx;
+            rBuf[nc] = Math.min(1, rBuf[nc] + rr * 0.22);
+            gBuf[nc] = Math.min(1, gBuf[nc] + gg * 0.22);
+            bBuf[nc] = Math.min(1, bBuf[nc] + bb * 0.22);
+            if (lumBuf[nc] < 0.22 * inten) lumBuf[nc] = Math.min(1, 0.22 * inten);
+          }
+        }
+
+        // 3. Falling 3D Snowflakes
+        if (showSnow) {
+          const yMin = Y_BASE + 0.02;
+          const ySpan = 2.15 - yMin;
+          const snowAng = angRad * 0.25;
+          const cs = Math.cos(snowAng), ss = Math.sin(snowAng);
+
+          for (const s of scene.snow) {
+            let y = yMin + (((s.y0 - s.speed * elapsed - yMin) % ySpan) + ySpan) % ySpan;
+            const x = s.x0 + s.swayAmp * Math.sin(elapsed * s.swayFreq + s.phase);
+            const z = s.z0 + s.swayAmp * 0.7 * Math.cos(elapsed * s.swayFreq * 0.8 + s.phase);
+
+            const rx = x * cs + z * ss;
+            const ry = y - centerY;
+            const rz = -x * ss + z * cs;
+            const pyCam = ry * cosP + rz * sinP;
+            const pzCam = -ry * sinP + rz * cosP + camDist;
+            if (pzCam <= 0.65) continue;
+
+            const invZ = 1.0 / pzCam;
+            const sx = Math.round(cx + rx * invZ * scale * aspectY);
+            const sy = Math.round(cy - pyCam * invZ * scale);
+            if (sx < 0 || sx >= cols || sy < 0 || sy >= rows) continue;
+
+            const cell = sy * cols + sx;
+            if (pzCam >= zBuf[cell]) continue;
+
+            const fade = Math.max(0.28, Math.min(1, 1.22 - pzCam / 7.8));
+            const br = s.bright * fade;
+            rBuf[cell] = Math.min(1, 0.88 * br);
+            gBuf[cell] = Math.min(1, 0.94 * br);
+            bBuf[cell] = Math.min(1, 1.00 * br);
+            lumBuf[cell] = Math.min(0.9, 0.30 + 0.50 * fade);
+            glBuf[cell] = pzCam > 5.2 ? 46 : s.glyph;
+          }
+        }
+
+        // 4. Draw ASCII Grid to Canvas
+        ctx.fillStyle = "#05070d";
+        ctx.fillRect(0, 0, viewport.clientWidth, viewport.clientHeight);
+        ctx.font = `${fontSize}px "JetBrains Mono", "Fira Code", "DejaVu Sans Mono", monospace`;
+        ctx.textBaseline = "top";
+
+        const offsetX = Math.floor((viewport.clientWidth - cols * cellW) * 0.5);
+        const offsetY = Math.floor((viewport.clientHeight - rows * cellH) * 0.5);
+
+        let letters = 0;
+        let lastStyle = "";
+
+        for (let y = 0; y < rows; y++) {
+          const py = offsetY + y * cellH;
+          const rowOff = y * cols;
+          for (let x = 0; x < cols; x++) {
+            const idx = rowOff + x;
+            const gl = glBuf[idx];
+            const lum = lumBuf[idx];
+            let ch = "";
+
+            if (gl > 0) {
+              ch = String.fromCharCode(gl);
+            } else if (lum > 0.05) {
+              const ci = Math.min(RAMP_LEN - 1, Math.floor(lum * (RAMP_LEN - 1)));
+              if (ci > 0) ch = ASCII_RAMP[ci];
+            }
+            if (!ch) continue;
+            letters++;
+
+            const r = (rBuf[idx] * 255) & 0xf8;
+            const g = (gBuf[idx] * 255) & 0xf8;
+            const b = (bBuf[idx] * 255) & 0xf8;
+            const style = `rgb(${r},${g},${b})`;
+            if (style !== lastStyle) {
+              ctx.fillStyle = style;
+              lastStyle = style;
+            }
+            ctx.fillText(ch, offsetX + x * cellW, py);
+          }
+        }
+
+        // 5. Update HUD & Optional Code Pane
+        const rotMod = ((angleDeg % 360) + 360) % 360;
+        hudTimer.textContent = `t ${elapsed.toFixed(2).padStart(5, "0")}s`;
+        hudMeta.textContent = `rotation ${rotMod.toFixed(2).padStart(6, " ")}°    lights ${activeLights}${paused ? "  [PAUSED]" : ""}`;
+        hudLetters.textContent = `letters ${letters.toLocaleString()}`;
+        codeFps.textContent = `running · ${Math.round(fpsSmooth)} fps`;
+        updateCodePane(dt);
+
+        requestAnimationFrame(render);
+      }
+
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>
