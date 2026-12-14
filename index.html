@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>3D Rotating ASCII Christmas Tree</title>
+  <title>To Namkhang — Happy Christmas Day's 🎄</title>
   <style>
     :root {
       --bg: #05070d;
@@ -81,6 +81,77 @@
 
     .hud-stats .title {
       color: #b7c2d4;
+    }
+
+    /* Festive greeting overlays */
+    .greeting-top {
+      position: absolute;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      text-align: center;
+      pointer-events: none;
+      font-family: "Georgia", "Times New Roman", serif;
+      font-size: clamp(20px, 2.8vw, 32px);
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      color: #fef08a;
+      text-shadow:
+        0 0 12px rgba(250, 204, 21, 0.65),
+        0 0 28px rgba(245, 158, 11, 0.35),
+        0 2px 6px rgba(0, 0, 0, 0.9);
+      white-space: nowrap;
+      animation: softGlow 3.2s ease-in-out infinite;
+    }
+
+    .greeting-top .sparkle {
+      color: #fbbf24;
+      font-size: 0.72em;
+      vertical-align: 0.12em;
+      margin: 0 8px;
+      opacity: 0.9;
+    }
+
+    .greeting-bottom {
+      position: absolute;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      text-align: center;
+      pointer-events: none;
+      font-family: "Georgia", "Times New Roman", serif;
+      font-size: clamp(18px, 2.5vw, 28px);
+      font-style: italic;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: #fef3c7;
+      text-shadow:
+        0 0 14px rgba(251, 191, 36, 0.65),
+        0 0 32px rgba(239, 68, 68, 0.35),
+        0 2px 8px rgba(0, 0, 0, 0.95);
+      white-space: nowrap;
+      animation: softGlow 3.6s ease-in-out infinite reverse;
+    }
+
+    .app.split .greeting-top {
+      top: 8px;
+      font-size: clamp(16px, 2vw, 22px);
+    }
+
+    .app.split .greeting-bottom {
+      bottom: 12px;
+      font-size: clamp(14px, 1.8vw, 20px);
+    }
+
+    @keyframes softGlow {
+      0%, 100% {
+        opacity: 0.92;
+        filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.45));
+      }
+      50% {
+        opacity: 1;
+        filter: drop-shadow(0 0 14px rgba(253, 224, 71, 0.85));
+      }
     }
 
     /* Sleek floating controls */
@@ -218,6 +289,8 @@
   <div class="app" id="app">
     <div class="viewport" id="viewport">
       <canvas id="ascii"></canvas>
+      <div class="greeting-top"><span class="sparkle">✦</span>To Namkhang<span class="sparkle">✦</span></div>
+      <div class="greeting-bottom">Happy Christmas Day's</div>
       <div class="hud-timer" id="hudTimer">t 00.00s</div>
       <div class="hud-stats">
         <div class="title" id="hudLabel">ASCII Christmas Tree · 2026</div>
@@ -871,9 +944,9 @@
         const camDist = 4.65;
         const centerY = -0.02;
         const aspectY = cellH / cellW;
-        const scale = Math.min((rows - 3) * 1.18, ((cols - 2) / aspectY) * 1.10);
+        const scale = Math.min((rows - 7) * 1.06, ((cols - 2) / aspectY) * 1.04);
         const cx = cols * 0.5;
-        const cy = rows * 0.51;
+        const cy = rows * 0.47;
 
         const st = scene.staticCloud;
         const starPulse = 1.0 + 0.14 * Math.sin(elapsed * 4.5);

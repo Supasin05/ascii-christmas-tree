@@ -620,10 +620,14 @@ class AsciiTreeRenderer:
         seed: int = 2026,
         label: str = "ASCII Christmas Tree · 2026",
         skip_intro: bool = False,
+        to_text: str = "To Namkhang",
+        bottom_text: str = "Happy Christmas Day's",
     ) -> None:
         self.rng = np.random.default_rng(seed)
         self.label = label
         self.skip_intro = skip_intro
+        self.to_text = to_text
+        self.bottom_text = bottom_text
         self.show_snow = True
 
         cloud = PointCloud()
@@ -674,11 +678,11 @@ class AsciiTreeRenderer:
         cos_a = math.cos(angle_rad)
         sin_a = math.sin(angle_rad)
 
-        usable_h = max(12, height - 3)
+        usable_h = max(12, height - 6)
         usable_w = max(24, width - 2)
-        scale = min(usable_h * 1.16, (usable_w / self.aspect_y) * 1.08)
+        scale = min(usable_h * 1.08, (usable_w / self.aspect_y) * 1.04)
         cx = width * 0.5
-        cy = height * 0.51
+        cy = height * 0.48
 
         lum_buf = np.zeros((height, width), dtype=np.float32)
         rgb_buf = np.zeros((height, width, 3), dtype=np.float32)
@@ -909,10 +913,25 @@ class AsciiTreeRenderer:
         # Quantize RGB to step 8 (32 levels/channel) for super-fast cached ANSI encoding
         rgb_u8 = (np.clip(rgb_buf * 255.0, 0.0, 255.0).astype(np.uint8) & 0xF8)
 
-        # Build HUD overlay map
+        # Build HUD & festive greeting overlay map
         hud_lines: Dict[int, List[Tuple[int, str, str]]] = {}
         dim_gray = "\x1b[38;2;140;148;160m"
         soft_red = "\x1b[38;2;215;112;118m"
+        warm_gold = "\x1b[1;38;2;254;240;138m"
+        cream_gold = "\x1b[1;38;2;254;243;199m"
+
+        # Top-center recipient greeting
+        if self.to_text and height >= 12:
+            top_banner = f"*  {self.to_text}  *"
+            if width > len(top_banner) + 16:
+                col_start = max(1, (width - len(top_banner)) // 2)
+                hud_lines.setdefault(1, []).append((col_start, top_banner, warm_gold))
+
+        # Centered message directly underneath the Christmas tree
+        if self.bottom_text and height >= 14:
+            if width > len(self.bottom_text) + 4:
+                col_start = max(1, (width - len(self.bottom_text)) // 2)
+                hud_lines.setdefault(height - 2, []).append((col_start, self.bottom_text, cream_gold))
 
         timer_str = f"t {t:05.2f}s"
         if width > len(timer_str) + 2:
@@ -1009,6 +1028,18 @@ def parse_args() -> argparse.Namespace:
         default="ASCII Christmas Tree · 2026",
         help="Custom label shown in the bottom-left HUD",
     )
+    parser.add_argument(
+        "--to",
+        type=str,
+        default="To Namkhang",
+        help="Top centered recipient text (default: 'To Namkhang')",
+    )
+    parser.add_argument(
+        "--message",
+        type=str,
+        default="Happy Christmas Day's",
+        help="Centered greeting below the tree (default: \"Happy Christmas Day's\")",
+    )
     parser.add_argument("--seed", type=int, default=2026, help="Random seed (default: 2026)")
     parser.add_argument(
         "--duration",
@@ -1025,7 +1056,13 @@ def parse_args() -> argparse.Namespace:
 
 
 def run_benchmark(args: argparse.Namespace) -> None:
-    renderer = AsciiTreeRenderer(seed=args.seed, label=args.label, skip_intro=args.no_intro)
+    renderer = AsciiTreeRenderer(
+        seed=args.seed,
+        label=args.label,
+        skip_intro=args.no_intro,
+        to_text=args.to,
+        bottom_text=args.message,
+    )
     width, height = 120, 40
     test_times = [0.25, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 15.0]
     times_ms: List[float] = []
@@ -1057,7 +1094,13 @@ def main() -> None:
         run_benchmark(args)
         return
 
-    renderer = AsciiTreeRenderer(seed=args.seed, label=args.label, skip_intro=args.no_intro)
+    renderer = AsciiTreeRenderer(
+        seed=args.seed,
+        label=args.label,
+        skip_intro=args.no_intro,
+        to_text=args.to,
+        bottom_text=args.message,
+    )
     is_tty = sys.stdin.isatty() and sys.stdout.isatty()
     old_term_settings = None
     running = True
